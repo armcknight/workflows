@@ -1,6 +1,6 @@
 # armcknight/workflows
 
-Reusable GitHub Actions workflows shared across armcknight repos. Five areas:
+Reusable GitHub Actions workflows shared across armcknight repos. Six areas:
 
 - **staging OTA** (iOS) — on every PR, run tests. On a `/build-staging`
   comment, build an ad-hoc IPA and publish a presigned [`itms-services`](https://developer.apple.com/documentation/xcode/distributing-your-app-to-registered-devices)
@@ -10,6 +10,8 @@ Reusable GitHub Actions workflows shared across armcknight repos. Five areas:
 - **SwiftPM package CI** — `swift build` and `swift test` on every PR.
 - **Vapor server on Fly.io** — build and test on Linux and build the Docker
   image on every PR, and deploy to Fly by hand or on a merge.
+- **Static site on S3 and CloudFront** — build a Jekyll, Hugo, Vite or
+  plain-file site and deploy it, by hand or on a merge.
 - **Claude Code plugin** — validate the plugin and marketplace manifests on every
   PR, and cut the release on a version tag.
 
@@ -39,6 +41,7 @@ wrap in an `install.html` landing page → emit a link) is done by the
 | `swift-package-ci.yml` | `pull_request`, and `push` to the default branch | `swift build` and `swift test` for a SwiftPM package, and the optional `cli-examples` job beside them, which runs the commands the PR description names on the base branch and on the PR and comments the change in their output. On a `push` to the default branch, also [notifies mcknight.io](#notifying-mcknightio). |
 | `vapor-ci.yml` | `pull_request`, and `push` to the default branch | `swift build` and `swift test` for a Vapor server on Linux, in the swift image the Dockerfile builds in, and a build of the Docker image, not pushed. Separate from `swift-package-ci.yml`, which runs on macOS. On a `push` to the default branch, also [notifies mcknight.io](#notifying-mcknightio). |
 | `fly-deploy.yml` | `workflow_dispatch`, and `push` to the default branch | Deploy the default branch's tip to Fly with `--build-arg GIT_SHA=<commit>`, then wait until the health check answers with that commit. `deploy-on: manual` deploys only on `workflow_dispatch`; `merge` also on each push to the default branch. Refuses a commit that is not the branch's tip. |
+| `static-site-deploy.yml` | `workflow_dispatch`, and `push` to the default branch | Build a static site from the default branch's tip, upload it to its S3 bucket, clear CloudFront, and wait until `https://<domain>/DEPLOYED` answers with that commit. The bucket and the distribution come from the CloudFormation stack of templatr's static-site component, or from inputs. `deploy-on` as for `fly-deploy.yml`. Refuses a commit that is not the branch's tip. |
 | `swiftpm-cask-release.yml` | `push` of a version tag | Build a SwiftPM CLI, optionally sign + notarize it, attach the tarball to a release on the tap repo, bump the cask. |
 | `claude-plugin-ci.yml` | `pull_request`, and `push` to the default branch | Validate a Claude Code plugin manifest and its marketplace manifest. On a `push` to the default branch, also [notifies mcknight.io](#notifying-mcknightio). |
 | `claude-plugin-release.yml` | `push` of a version tag | Validate both manifests, refuse a tag that disagrees with the plugin version, create the GitHub release. |
@@ -223,9 +226,9 @@ checkout of the default branch (in its `working-directory`):
 
 ```sh
 export APP=my-server
-path/to/workflows/scripts/fly/check-tip.sh
+path/to/workflows/scripts/deploy/check-tip.sh
 path/to/workflows/scripts/fly/deploy.sh
-path/to/workflows/scripts/fly/wait-for-health.sh
+path/to/workflows/scripts/deploy/wait-for-health.sh
 ```
 
 To build and test on Linux as `vapor-ci.yml` does:
@@ -233,6 +236,55 @@ To build and test on Linux as `vapor-ci.yml` does:
 ```sh
 docker run --rm -v "$PWD":/src -v path/to/workflows/scripts:/scripts -w /src \
   swift:6.0-noble sh -c '/scripts/vapor/build.sh && /scripts/vapor/test.sh'
+```
+
+`static-site-deploy.yml`:
+
+| Input | Required | Description |
+|-------|----------|-------------|
+| `domain` | yes | The site's domain, such as `example.com`. It names the stack, and the deploy is checked at `https://<domain>/DEPLOYED`. |
+| `output` | yes | The built site, relative to `working-directory`, such as `_site`, `public` or `dist`. |
+| `build` | no (none) | The build command, such as `bundle exec jekyll build`, `hugo --minify` or `npm run build`. None: a site of plain files. |
+| `working-directory` | no (`.`) | Directory of the site, relative to the repository root, such as `site`. The build and the deploy run there. |
+| `deploy-on` | no (`manual`) | As for `fly-deploy.yml`. |
+| `stack` | no (`site-<domain with dashes>`) | The CloudFormation stack whose outputs `BucketName` and `DistributionId` name the bucket and the distribution. |
+| `bucket` | no (from the stack) | The S3 bucket, for a site without such a stack. With it set, the stack is not read. |
+| `distribution-id` | no (none) | The CloudFront distribution, with `bucket`. None: no invalidation. |
+| `immutable` | no (none) | Directories under `output` whose file names change with their contents, such as `assets` for Vite. They are cached for a year; every other file has `Cache-Control: no-cache`. |
+| `invalidate` | no (`/*`) | The paths to clear from CloudFront, separated by spaces. |
+| `stamp` | no (none) | The `DEPLOYED` file in the repository, relative to `working-directory`. With it set, the deploy commits the stamp and pushes it to the default branch. |
+| `name` | no (`site`) | The stamp commit is `deploy(<name>): <commit>`. |
+| `verify` | no (`true`) | Wait until `https://<domain>/DEPLOYED` answers with the deployed commit. |
+| `verify-timeout-seconds` | no (`600`) | How long to wait for it. |
+| `aws-region` | no (`us-east-1`) | The stack's region. |
+| `ruby-version` | no (`default`) | For ruby/setup-ruby, which runs only when the site has a `Gemfile`. `default` reads `.ruby-version`. |
+| `node-version` | no (`lts/*`) | For actions/setup-node, which runs only when the site has a `package.json`. |
+| `hugo-version` | no (`latest`) | The Hugo extended version, installed only when the site has `hugo.toml` or `hugo.yaml`. |
+
+Secret: `AWS_DEPLOY_ROLE_ARN`, an IAM role that trusts GitHub's OIDC provider
+for the caller's repository, passed explicitly. The role needs
+`s3:ListBucket` on the bucket, `s3:PutObject` and `s3:DeleteObject` on its
+objects, `cloudfront:CreateInvalidation` on the distribution and, unless
+`bucket` is set, `cloudformation:DescribeStacks` on the stack. No AWS keys are
+stored in GitHub. Neither templatr's stack nor this repository creates the
+role.
+
+The workflow declares no `permissions`; the caller grants `id-token: write`,
+for the role, and `contents: read`, or `contents: write` with `stamp`. With
+`stamp`, `github-actions[bot]` must be allowed to push to the default branch.
+
+The deploy works as templatr's `make site deploy` does: it refuses
+uncommitted changes, writes `DEPLOYED` (the commit and the UTC time) into the
+output, syncs with `--delete`, clears CloudFront, and only then commits the
+stamp. The triggers, the one-at-a-time deploys and the tip check are as for
+`fly-deploy.yml`. To deploy by hand, from the site's directory in a checkout of
+the default branch:
+
+```sh
+export AWS_PROFILE=me DOMAIN=example.com OUTPUT=_site
+path/to/workflows/scripts/deploy/check-tip.sh
+BUILD='bundle exec jekyll build' path/to/workflows/scripts/site/build.sh
+path/to/workflows/scripts/site/deploy.sh
 ```
 
 `swiftpm-cask-release.yml`:
@@ -365,6 +417,8 @@ the path in `$SCRIPTS`.
 | `scripts/signing/` | `install-match-key.sh`, `match-signing-identity.sh`, `sign-binaries.sh`, `notarize.sh` | `ios-ci.yml`, `macos-cask-release.yml`, `swiftpm-cask-release.yml` |
 | `scripts/release/` | `release-version.sh`, `source-version.sh`, `check-tag-version.sh`, `check-binaries.sh`, `cask-path.sh`, `bump-cask.sh`, `publish-github-release.sh`, `move-major-alias.sh` | `macos-cask-release.yml`, `swiftpm-cask-release.yml`, `github-release.yml`, `claude-plugin-release.yml` |
 | `scripts/site/` | `notify.sh` | the four release workflows, `swift-package-ci.yml`, `ios-ci.yml`, `claude-plugin-ci.yml`, `vapor-ci.yml` |
+| `scripts/site/` | `build.sh`, `deploy.sh`, `push-stamp.sh` | `static-site-deploy.yml` |
+| `scripts/deploy/` | `check-deploy-on.sh`, `check-tip.sh`, `wait-for-health.sh` | `fly-deploy.yml`, `static-site-deploy.yml` |
 
 For example, to re-sign a PR's staging link by hand:
 
@@ -694,6 +748,32 @@ jobs:
       deploy-on: manual   # or merge
     secrets:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+```
+
+`.github/workflows/deploy.yml` for a Jekyll site in `site/`, from templatr's
+static-site component:
+
+```yaml
+name: Deploy
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write   # read without `stamp`
+  id-token: write
+jobs:
+  deploy:
+    uses: armcknight/workflows/.github/workflows/static-site-deploy.yml@4
+    with:
+      domain: example.com
+      build: bundle exec jekyll build
+      output: _site
+      working-directory: site
+      stamp: DEPLOYED
+      deploy-on: manual   # or merge
+    secrets:
+      AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
 ```
 
 ## Notes

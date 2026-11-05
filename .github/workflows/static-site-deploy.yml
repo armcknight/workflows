@@ -1,0 +1,287 @@
+name: Static site deploy (reusable)
+
+# Builds a static site from the tip of the default branch, uploads it to its S3
+# bucket, clears CloudFront, and waits until https://<domain>/DEPLOYED answers
+# with the deployed commit. It deploys as templatr's static-site component does
+# with `make site deploy`, and as mcknight.io's scheduled refresh does.
+#
+# A deploy is the owner's action, and agents never start one. `deploy-on`
+# says which events deploy:
+#
+# * `manual` (the default): only `workflow_dispatch`, a run the owner starts.
+# * `merge`: also each push to the default branch, which is a merge, and only
+#   the owner merges.
+#
+# The caller triggers on both, so that changing `deploy-on` is the only edit:
+#
+#   on:
+#     workflow_dispatch:
+#     push:
+#       branches: [main]
+#
+#   permissions:
+#     contents: read     # write, with `stamp`
+#     id-token: write
+#
+#   jobs:
+#     deploy:
+#       uses: armcknight/workflows/.github/workflows/static-site-deploy.yml@4
+#       with:
+#         domain: example.com
+#         build: bundle exec jekyll build
+#         output: _site
+#         working-directory: site
+#         deploy-on: manual
+#       secrets:
+#         AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+#
+# AWS_DEPLOY_ROLE_ARN is an IAM role that trusts GitHub's OIDC provider for
+# the caller's repository, and that can sync the bucket, invalidate the
+# distribution and, unless `bucket` is set, read the stack's outputs. No AWS
+# keys are stored.
+#
+# This workflow declares no `permissions`: the caller grants them. A job here
+# cannot ask for more than the caller grants, and `contents: write` is needed
+# only with `stamp`.
+#
+# The bucket and the distribution come from the CloudFormation stack of
+# templatr's static-site component, site-<domain with dashes>, or from the
+# `bucket` and `distribution-id` inputs for a site without that stack.
+#
+# Like `fly-deploy.yml`, it refuses to deploy a commit that is not the tip of
+# the default branch, such as a run started from another branch, or a rerun of
+# an old push.
+#
+# The work is done by scripts/site/ and scripts/deploy/ in this repository,
+# which run the same outside GitHub Actions. This workflow only installs the
+# build tools, checks the scripts out and calls them. To deploy locally, from
+# the site's directory in a checkout of the default branch:
+#
+#   export AWS_PROFILE=me DOMAIN=example.com OUTPUT=_site
+#   path/to/scripts/deploy/check-tip.sh
+#   BUILD='bundle exec jekyll build' path/to/scripts/site/build.sh
+#   path/to/scripts/site/deploy.sh
+#   URL=https://example.com HEALTH_PATH=/DEPLOYED path/to/scripts/deploy/wait-for-health.sh
+
+on:
+  workflow_call:
+    inputs:
+      domain:
+        description: "The site's domain, such as `example.com`. It names the stack, and the deploy is checked at `https://<domain>/DEPLOYED`."
+        required: true
+        type: string
+      build:
+        description: "The build command, run in `working-directory`, such as `bundle exec jekyll build`, `hugo --minify` or `npm run build`. Empty (the default): a site of plain files, with nothing to build."
+        required: false
+        type: string
+        default: ""
+      output:
+        description: "The built site, relative to `working-directory`, such as `_site`, `public` or `dist`."
+        required: true
+        type: string
+      working-directory:
+        description: "Directory of the site, relative to the repository root. The build and the deploy run there."
+        required: false
+        type: string
+        default: "."
+      deploy-on:
+        description: "`manual`: deploy only on `workflow_dispatch`. `merge`: also on each push to the default branch."
+        required: false
+        type: string
+        default: "manual"
+      stack:
+        description: "The CloudFormation stack whose outputs `BucketName` and `DistributionId` name the bucket and the distribution. Empty (the default) is `site-<domain with dashes>`, the stack of templatr's static-site component."
+        required: false
+        type: string
+        default: ""
+      bucket:
+        description: "The S3 bucket, for a site without such a stack. With it set, the stack is not read."
+        required: false
+        type: string
+        default: ""
+      distribution-id:
+        description: "The CloudFront distribution, with `bucket`. Empty: no invalidation."
+        required: false
+        type: string
+        default: ""
+      immutable:
+        description: "Directories under `output` whose file names change with their contents, such as `assets` for Vite, separated by spaces. They are cached for a year; every other file is uploaded with `Cache-Control: no-cache`."
+        required: false
+        type: string
+        default: ""
+      invalidate:
+        description: "The paths to clear from CloudFront after the upload, separated by spaces. Empty: none."
+        required: false
+        type: string
+        default: "/*"
+      stamp:
+        description: "The DEPLOYED file in the repository, relative to `working-directory`, such as `DEPLOYED`. With it set, the deploy commits the stamp and pushes it to the default branch, which needs `contents: write`. Empty (the default): the stamp is only uploaded."
+        required: false
+        type: string
+        default: ""
+      name:
+        description: "The commit that records the deploy is `deploy(<name>): <commit>`. Used with `stamp`."
+        required: false
+        type: string
+        default: "site"
+      verify:
+        description: "Wait until `https://<domain>/DEPLOYED` answers with the deployed commit. Set `false` when the domain does not serve the site yet."
+        required: false
+        type: boolean
+        default: true
+      verify-timeout-seconds:
+        description: "How long to wait for `https://<domain>/DEPLOYED` after the deploy. An invalidation can take some minutes."
+        required: false
+        type: number
+        default: 600
+      aws-region:
+        description: "The region of the stack, and of the role's session."
+        required: false
+        type: string
+        default: "us-east-1"
+      ruby-version:
+        description: "Passed to ruby/setup-ruby, which runs only when `working-directory` has a Gemfile. `default` reads `.ruby-version` or `.tool-versions`."
+        required: false
+        type: string
+        default: "default"
+      node-version:
+        description: "Passed to actions/setup-node, which runs only when `working-directory` has a package.json."
+        required: false
+        type: string
+        default: "lts/*"
+      hugo-version:
+        description: "The Hugo extended version to install, which happens only when `working-directory` has hugo.toml or hugo.yaml."
+        required: false
+        type: string
+        default: "latest"
+    secrets:
+      AWS_DEPLOY_ROLE_ARN:
+        description: "An IAM role that trusts GitHub's OIDC provider for this repository, allowed to sync the bucket, invalidate the distribution and read the stack."
+        required: true
+
+jobs:
+  check-inputs:
+    name: Check the inputs
+    runs-on: ubuntu-latest
+    steps:
+      # scripts/ at the commit of this workflow, out of the workspace, in $SCRIPTS.
+      - name: Check out the scripts
+        uses: armcknight/workflows/.github/actions/scripts@main
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+
+      - name: Check deploy-on
+        env:
+          DEPLOY_ON: ${{ inputs.deploy-on }}
+        run: |
+          "$SCRIPTS/deploy/check-deploy-on.sh"
+
+  deploy:
+    name: Deploy ${{ inputs.domain }}
+    needs: check-inputs
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (inputs.deploy-on == 'merge' &&
+       github.event_name == 'push' &&
+       github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One deploy of a site at a time. A deploy that has started is never
+    # cancelled: the next one waits.
+    concurrency:
+      group: static-site-deploy-${{ inputs.domain }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    env:
+      GIT_AUTHOR_NAME: github-actions[bot]
+      GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      GIT_COMMITTER_NAME: github-actions[bot]
+      GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # With a stamp to push: the full history, so that a rebase onto a
+          # default branch that moved during the deploy has a merge base.
+          fetch-depth: ${{ inputs.stamp == '' && 1 || 0 }}
+
+      # scripts/ at the commit of this workflow, out of the workspace, in $SCRIPTS.
+      - name: Check out the scripts
+        uses: armcknight/workflows/.github/actions/scripts@main
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+
+      - name: Refuse a commit that is not the tip of the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          "$SCRIPTS/deploy/check-tip.sh"
+
+      # The build tools, for the files the site has. Each is a no-op for a site
+      # that does not use it.
+      - uses: ruby/setup-ruby@v1
+        if: inputs.build != '' && hashFiles(format('{0}/Gemfile', inputs.working-directory)) != ''
+        with:
+          ruby-version: ${{ inputs.ruby-version }}
+          working-directory: ${{ inputs.working-directory }}
+          bundler-cache: true
+
+      - uses: actions/setup-node@v4
+        if: inputs.build != '' && hashFiles(format('{0}/package.json', inputs.working-directory)) != ''
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - uses: peaceiris/actions-hugo@v3
+        if: >
+          inputs.build != '' &&
+          (hashFiles(format('{0}/hugo.toml', inputs.working-directory)) != '' ||
+           hashFiles(format('{0}/hugo.yaml', inputs.working-directory)) != '')
+        with:
+          hugo-version: ${{ inputs.hugo-version }}
+          extended: true
+
+      - name: Build
+        env:
+          BUILD: ${{ inputs.build }}
+          OUTPUT: ${{ inputs.output }}
+        run: |
+          "$SCRIPTS/site/build.sh"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ inputs.aws-region }}
+
+      - name: Deploy
+        env:
+          OUTPUT: ${{ inputs.output }}
+          DOMAIN: ${{ inputs.domain }}
+          STACK: ${{ inputs.stack }}
+          BUCKET: ${{ inputs.bucket }}
+          DISTRIBUTION_ID: ${{ inputs.distribution-id }}
+          IMMUTABLE: ${{ inputs.immutable }}
+          INVALIDATE: ${{ inputs.invalidate }}
+          STAMP: ${{ inputs.stamp }}
+          NAME: ${{ inputs.name }}
+        run: |
+          "$SCRIPTS/site/deploy.sh"
+
+      - name: Push the DEPLOYED stamp
+        if: inputs.stamp != ''
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          "$SCRIPTS/site/push-stamp.sh"
+
+      - name: Wait for the deployed commit
+        if: inputs.verify
+        env:
+          URL: https://${{ inputs.domain }}
+          HEALTH_PATH: /DEPLOYED
+          TIMEOUT: ${{ inputs.verify-timeout-seconds }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          "$SCRIPTS/deploy/wait-for-health.sh"

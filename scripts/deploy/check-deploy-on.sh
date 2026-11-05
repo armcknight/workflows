@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fails unless DEPLOY_ON is `manual` or `merge`, the two values fly-deploy.yml
-# takes.
+# Fails unless DEPLOY_ON is `manual` or `merge`, the two values that
+# fly-deploy.yml and static-site-deploy.yml take.
 set -euo pipefail
 # shellcheck source=SCRIPTDIR/../lib.sh
 . "$(dirname "$0")/../lib.sh"

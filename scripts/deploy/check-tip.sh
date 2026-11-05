@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Refuses to go on unless the checkout in the current directory is the tip of
-# the default branch on origin, with no changes. `fly deploy` puts the checkout
-# on the server, so this keeps code off the server that is not on the default
-# branch: a run started from another branch, a rerun of an old push, or local
-# edits.
+# the default branch on origin, with no changes. A deploy puts the checkout on
+# the server or in the bucket, so this keeps code off it that is not on the
+# default branch: a run started from another branch, a rerun of an old push, or
+# local edits.
 #
 #   DEFAULT_BRANCH  The branch to compare with. Default: main.
 set -euo pipefail

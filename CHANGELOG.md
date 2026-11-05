@@ -23,6 +23,28 @@ edit a caller applies.
 
 ## [Unreleased]
 
+### Added
+
+- **static-site-deploy**: a new workflow that builds a static site (Jekyll,
+  Hugo, Vite or plain files) from the tip of the default branch, uploads it to
+  its S3 bucket, clears CloudFront, and waits until `https://<domain>/DEPLOYED`
+  answers with the deployed commit. It deploys as templatr's static-site
+  component does with `make site deploy`: it reads the bucket and the
+  distribution from the component's stack, `site-<domain>`, or from the
+  `bucket` and `distribution-id` inputs, and with `stamp` it commits the
+  `DEPLOYED` stamp and pushes it. `deploy-on` and the tip check are as for
+  `fly-deploy`. It needs the `AWS_DEPLOY_ROLE_ARN` secret, a role for GitHub's
+  OIDC provider, and the caller grants `id-token: write`. The scripts are
+  `scripts/site/build.sh`, `deploy.sh` and `push-stamp.sh`.
+
+### Changed
+
+- **fly-deploy**: `check-tip.sh`, `check-deploy-on.sh` and `wait-for-health.sh`
+  moved from `scripts/fly/` to `scripts/deploy/`, because
+  `static-site-deploy` uses them too. `wait-for-health.sh` now also takes a
+  `URL` with no `APP`. A caller of the workflow changes nothing; a person who
+  runs the scripts by hand uses the new paths.
+
 ## [4.3.0] 2026-11-17
 
 ### Added

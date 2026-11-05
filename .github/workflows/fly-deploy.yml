@@ -39,14 +39,15 @@ name: Fly deploy (reusable)
 # of an old push: `fly deploy` would put code on the server that is not on the
 # default branch.
 #
-# The work is done by scripts/fly/ in this repository, which run the same
-# outside GitHub Actions. This workflow only checks them out and calls them.
+# The work is done by scripts/fly/ and scripts/deploy/ in this repository, which
+# run the same outside GitHub Actions. This workflow only checks them out and
+# calls them.
 # To deploy locally, from the server's checkout of the default branch:
 #
 #   export APP=my-server
-#   path/to/scripts/fly/check-tip.sh
+#   path/to/scripts/deploy/check-tip.sh
 #   path/to/scripts/fly/deploy.sh
-#   path/to/scripts/fly/wait-for-health.sh
+#   path/to/scripts/deploy/wait-for-health.sh
 
 on:
   workflow_call:
@@ -114,7 +115,7 @@ jobs:
         env:
           DEPLOY_ON: ${{ inputs.deploy-on }}
         run: |
-          "$SCRIPTS/fly/check-deploy-on.sh"
+          "$SCRIPTS/deploy/check-deploy-on.sh"
 
   deploy:
     name: Deploy ${{ inputs.app }}
@@ -147,7 +148,7 @@ jobs:
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          "$SCRIPTS/fly/check-tip.sh"
+          "$SCRIPTS/deploy/check-tip.sh"
 
       - uses: superfly/flyctl-actions/setup-flyctl@1.5
 
@@ -167,4 +168,4 @@ jobs:
           REQUIRE_SHA: ${{ inputs.require-sha }}
           TIMEOUT: ${{ inputs.health-timeout-seconds }}
         run: |
-          "$SCRIPTS/fly/wait-for-health.sh"
+          "$SCRIPTS/deploy/wait-for-health.sh"
