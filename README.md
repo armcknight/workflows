@@ -296,6 +296,7 @@ path/to/workflows/scripts/site/deploy.sh
 | `version-file` | no (none) | File holding the version compiled into the tool, checked against the tag. Omit to skip that check. |
 | `version-regex` | no (none) | `sed -E` expression with one capture group that reads the version out of `version-file`. Needed when `version-file` is set. |
 | `tap-repo` | no (`armcknight/homebrew-tools`) | Tap that hosts the cask and the release asset. |
+| `changelog` | no (`CHANGELOG.md`) | The changelog whose section for the tag is the notes of the release on the tap, above a line that names the binary. Without that section, the notes are that line alone. |
 | `sign` | no (`false`) | Developer ID sign and notarize each binary before packaging. |
 | `match-git-url` | with `sign` | SSH URL of the fastlane match repo holding the Developer ID Application cert. |
 | `team-id` | with `sign` | Apple Developer Portal team that owns that cert. |
@@ -415,7 +416,7 @@ the path in `$SCRIPTS`.
 | `scripts/swift-package/` | `cli-examples.sh` (with `cli-examples-commands.py`) | `swift-package-ci.yml` |
 | `scripts/xcode/` | `prepare-env.sh`, `stamp-marketing-version.sh`, `export-app.sh` | `ios-ci.yml`, `macos-cask-release.yml` |
 | `scripts/signing/` | `install-match-key.sh`, `match-signing-identity.sh`, `sign-binaries.sh`, `notarize.sh` | `ios-ci.yml`, `macos-cask-release.yml`, `swiftpm-cask-release.yml` |
-| `scripts/release/` | `release-version.sh`, `source-version.sh`, `check-tag-version.sh`, `check-binaries.sh`, `cask-path.sh`, `bump-cask.sh`, `publish-github-release.sh`, `move-major-alias.sh` | `macos-cask-release.yml`, `swiftpm-cask-release.yml`, `github-release.yml`, `claude-plugin-release.yml` |
+| `scripts/release/` | `release-version.sh`, `source-version.sh`, `check-tag-version.sh`, `check-binaries.sh`, `cask-path.sh`, `bump-cask.sh`, `changelog-notes.sh`, `create-tap-release.sh`, `publish-github-release.sh`, `move-major-alias.sh` | `macos-cask-release.yml`, `swiftpm-cask-release.yml`, `github-release.yml`, `claude-plugin-release.yml` |
 | `scripts/site/` | `notify.sh` | the four release workflows, `swift-package-ci.yml`, `ios-ci.yml`, `claude-plugin-ci.yml`, `vapor-ci.yml` |
 | `scripts/site/` | `build.sh`, `deploy.sh`, `push-stamp.sh` | `static-site-deploy.yml` |
 | `scripts/deploy/` | `check-deploy-on.sh`, `check-tip.sh`, `wait-for-health.sh` | `fly-deploy.yml`, `static-site-deploy.yml` |

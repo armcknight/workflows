@@ -58,6 +58,11 @@ on:
         required: false
         type: string
         default: ""
+      changelog:
+        description: "The changelog whose section for the tag is the notes of the release on the tap. Without that section, the notes only name the binary."
+        required: false
+        type: string
+        default: "CHANGELOG.md"
       tap-repo:
         description: "Tap that hosts the cask and the release asset."
         required: false
@@ -238,13 +243,10 @@ jobs:
         TAP_REPO: ${{ inputs.tap-repo }}
         CASK_NAME: ${{ inputs.cask-name }}
         ARCHIVE: ${{ steps.pkg.outputs.archive }}
+        TAG: ${{ github.ref_name }}
+        CHANGELOG: ${{ inputs.changelog }}
       run: |
-        set -euo pipefail
-        gh release create "${CASK_NAME}-${GITHUB_REF_NAME}" \
-          --repo "$TAP_REPO" \
-          --title "${CASK_NAME} ${GITHUB_REF_NAME}" \
-          --notes "Binary release for ${CASK_NAME} ${GITHUB_REF_NAME} (aarch64-apple-darwin)." \
-          "$ARCHIVE"
+        "$SCRIPTS/release/create-tap-release.sh"
 
     - name: Bump cask in tap repo
       env:

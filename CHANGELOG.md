@@ -36,6 +36,12 @@ edit a caller applies.
   `fly-deploy`. It needs the `AWS_DEPLOY_ROLE_ARN` secret, a role for GitHub's
   OIDC provider, and the caller grants `id-token: write`. The scripts are
   `scripts/site/build.sh`, `deploy.sh` and `push-stamp.sh`.
+- **swiftpm-cask-release**: the release on the tap now has the tag's section
+  of the caller's changelog as its notes, above the line that names the
+  binary, which was the only text before. The new optional `changelog` input
+  names the file (default `CHANGELOG.md`). Without a section for the tag, the
+  notes are the old line alone, with a warning. The scripts are
+  `scripts/release/changelog-notes.sh` and `create-tap-release.sh`.
 
 ### Changed
 
