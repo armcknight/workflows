@@ -27,3 +27,7 @@ jobs:
     uses: ./.github/workflows/github-release.yml
     with:
       major-alias: true
+    # Without the token, the release does not ask mcknight.io to refresh its
+    # projects page.
+    secrets:
+      SITE_DISPATCH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
