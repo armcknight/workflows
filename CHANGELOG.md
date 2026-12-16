@@ -23,6 +23,8 @@ edit a caller applies.
 
 ## [Unreleased]
 
+## [4.4.0] 2026-12-15
+
 ### Added
 
 - **static-site-deploy**: a new workflow that builds a static site (Jekyll,
