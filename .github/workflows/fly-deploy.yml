@@ -30,7 +30,9 @@ name: Fly deploy (reusable)
 #
 # Set `working-directory` when the server is not at the repository root, such as
 # `server` in a repository that also holds an app. `flyctl deploy` runs there,
-# so its `fly.toml` and its Docker build context are there.
+# so its `fly.toml` and its Dockerfile are there. Its Docker build context is
+# there too, unless `build-context` names another directory, such as `..` for
+# the repository root when the image needs a local package there.
 #
 # FLY_API_TOKEN is a deploy token for the one app: `fly tokens create deploy`.
 #
@@ -86,6 +88,16 @@ on:
         required: false
         type: string
         default: "fly.toml"
+      dockerfile:
+        description: "The Dockerfile, relative to `working-directory`. A `dockerfile` in the `[build]` section of `fly.toml` wins over it."
+        required: false
+        type: string
+        default: "Dockerfile"
+      build-context:
+        description: "The Docker build context, relative to `working-directory`, such as `..` for the repository root. The `.dockerignore` at its root applies, unless `fly.toml`'s `[build]` names an `ignorefile`."
+        required: false
+        type: string
+        default: "."
       working-directory:
         description: "Directory of the server, relative to the repository root. `flyctl deploy` runs there."
         required: false
@@ -157,6 +169,8 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           APP: ${{ inputs.app }}
           CONFIG: ${{ inputs.config }}
+          DOCKERFILE: ${{ inputs.dockerfile }}
+          BUILD_CONTEXT: ${{ inputs.build-context }}
         run: |
           "$SCRIPTS/fly/deploy.sh"
 

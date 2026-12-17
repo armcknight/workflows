@@ -23,6 +23,18 @@ edit a caller applies.
 
 ## [Unreleased]
 
+### Added
+
+- **vapor-ci**: a `build-context` input, the Docker build context relative to
+  `working-directory`. With `working-directory: server` and `build-context: ..`,
+  the image builds from the repository's root, so it can copy a local package
+  that the server shares with another package there. The default, `.`, builds
+  as before. `scripts/vapor/docker-build.sh` reads it as `BUILD_CONTEXT`.
+- **fly-deploy**: `build-context` and `dockerfile` inputs, as for `vapor-ci`.
+  `scripts/fly/deploy.sh` reads them as `BUILD_CONTEXT` and `DOCKERFILE`, and
+  gives `flyctl deploy` the context with absolute `--config` and `--dockerfile`
+  paths. With the defaults it runs `flyctl deploy` as before.
+
 ## [4.4.0] 2026-12-15
 
 ### Added

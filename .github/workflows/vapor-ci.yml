@@ -14,7 +14,10 @@ name: Vapor CI (reusable)
 #
 # Set `working-directory` when the package is not at the repository root, such
 # as `server` in a repository that also holds an app. `swift build`, `swift test`
-# and the Docker build run there.
+# and the Docker build run there. Set `build-context` when the image needs files
+# outside that directory, such as a local package at the repository's root:
+# `build-context: ..` with `working-directory: server` builds from the root, with
+# the Dockerfile still in `server`.
 #
 # Keep `swift-image` in step with the Dockerfile's `FROM swift:` lines.
 #
@@ -63,8 +66,13 @@ on:
         required: false
         type: string
         default: "Dockerfile"
+      build-context:
+        description: "The Docker build context, relative to `working-directory`, such as `..` for the repository root. Its `.dockerignore`, or one named `<Dockerfile>.dockerignore` beside the Dockerfile, applies."
+        required: false
+        type: string
+        default: "."
       working-directory:
-        description: "Directory of the package, relative to the repository root. The builds, the tests and the Docker build (its context and its Dockerfile) run there."
+        description: "Directory of the package, relative to the repository root. The builds, the tests and the Docker build run there; `dockerfile` and `build-context` are relative to it."
         required: false
         type: string
         default: "."
@@ -146,6 +154,7 @@ jobs:
       - name: Build the image
         env:
           DOCKERFILE: ${{ inputs.dockerfile }}
+          BUILD_CONTEXT: ${{ inputs.build-context }}
           DOCKER_BUILD_ARGS: --cache-from type=gha --cache-to type=gha,mode=max
         run: |
           "$SCRIPTS/vapor/docker-build.sh"
