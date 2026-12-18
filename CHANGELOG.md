@@ -34,6 +34,14 @@ edit a caller applies.
   `scripts/fly/deploy.sh` reads them as `BUILD_CONTEXT` and `DOCKERFILE`, and
   gives `flyctl deploy` the context with absolute `--config` and `--dockerfile`
   paths. With the defaults it runs `flyctl deploy` as before.
+- **vapor-ci**, **fly-deploy**: a build context that reaches beyond
+  `working-directory`, such as the repository root, needs its own ignore file
+  (the context's `.dockerignore`, `<Dockerfile>.dockerignore` for `docker
+  buildx`, or `fly.toml`'s `ignorefile`), or the build stops before it sends
+  anything. The whole context goes to the builder, and a `COPY . .` puts it in
+  a build stage, so without one, files such as `.envrc`, `.env`, `.git` and
+  `worktrees/` would go too. `scripts/docker/check-build-context.sh` does the
+  check.
 
 ## [4.4.0] 2026-12-15
 

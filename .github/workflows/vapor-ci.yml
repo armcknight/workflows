@@ -67,7 +67,7 @@ on:
         type: string
         default: "Dockerfile"
       build-context:
-        description: "The Docker build context, relative to `working-directory`, such as `..` for the repository root. Its `.dockerignore`, or one named `<Dockerfile>.dockerignore` beside the Dockerfile, applies."
+        description: "The Docker build context, relative to `working-directory`, such as `..` for the repository root. Its `.dockerignore`, or one named `<Dockerfile>.dockerignore` beside the Dockerfile, applies. A context that reaches beyond `working-directory` must have its own ignore file, or the build stops, so that files such as `.envrc`, `.env` and `.git` are not sent to the builder."
         required: false
         type: string
         default: "."

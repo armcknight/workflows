@@ -16,6 +16,11 @@ BUILD_CONTEXT="${BUILD_CONTEXT:-.}"
 GIT_SHA="${GIT_SHA:-$(git rev-parse HEAD)}"
 DOCKER_BUILD_ARGS="${DOCKER_BUILD_ARGS:-}"
 
+# BuildKit reads `<Dockerfile>.dockerignore` beside the Dockerfile, else the
+# context's `.dockerignore`.
+"$(dirname "$0")/../docker/check-build-context.sh" "$BUILD_CONTEXT" \
+  "$DOCKERFILE.dockerignore" "$BUILD_CONTEXT/.dockerignore"
+
 # shellcheck disable=SC2086 # DOCKER_BUILD_ARGS is the caller's extra flags.
 docker buildx build \
   --file "$DOCKERFILE" \

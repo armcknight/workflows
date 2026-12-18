@@ -32,6 +32,13 @@ for file in "$CONFIG" "$DOCKERFILE"; do
   [ -f "$file" ] || { echo "$file does not exist in $PWD." >&2; exit 1; }
 done
 [ -d "$BUILD_CONTEXT" ] || { echo "The build context $BUILD_CONTEXT is not a directory in $PWD." >&2; exit 1; }
+
+# flyctl reads the ignore file that CONFIG's `[build]` names, relative to
+# CONFIG, else the context's `.dockerignore`.
+ignorefile="$(sed -n '/^\[build\]/,/^\[/s/^[[:space:]]*ignorefile[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$CONFIG" | head -n 1)"
+ignore_files=("$BUILD_CONTEXT/.dockerignore")
+[ -n "$ignorefile" ] && ignore_files+=("$(dirname "$CONFIG")/$ignorefile")
+"$(dirname "$0")/../docker/check-build-context.sh" "$BUILD_CONTEXT" "${ignore_files[@]}"
 config_path="$(cd "$(dirname "$CONFIG")" && pwd)/$(basename "$CONFIG")"
 dockerfile_path="$(cd "$(dirname "$DOCKERFILE")" && pwd)/$(basename "$DOCKERFILE")"
 
