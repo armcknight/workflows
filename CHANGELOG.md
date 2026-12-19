@@ -23,6 +23,27 @@ edit a caller applies.
 
 ## [Unreleased]
 
+### Added
+
+- **vapor-ci**: a `build-context` input, the Docker build context relative to
+  `working-directory`. With `working-directory: server` and `build-context: ..`,
+  the image builds from the repository's root, so it can copy a local package
+  that the server shares with another package there. The default, `.`, builds
+  as before. `scripts/vapor/docker-build.sh` reads it as `BUILD_CONTEXT`.
+- **fly-deploy**: `build-context` and `dockerfile` inputs, as for `vapor-ci`.
+  `scripts/fly/deploy.sh` reads them as `BUILD_CONTEXT` and `DOCKERFILE`, and
+  gives `flyctl deploy` the context with absolute `--config` and `--dockerfile`
+  paths. With the defaults it runs `flyctl deploy` as before.
+- **vapor-ci**, **fly-deploy**: a build context that reaches beyond
+  `working-directory`, such as the repository root, needs its own ignore file
+  (the context's `.dockerignore`, `<Dockerfile>.dockerignore` for `docker
+  buildx`, or `fly.toml`'s `ignorefile`), or the build stops before it sends
+  anything. The whole context goes to the builder, and a `COPY . .` puts it in
+  a build stage, so without one, files such as `.envrc`, `.env`, `.git` and
+  `worktrees/` would go too. A context above the repository root (`git
+  rev-parse --show-toplevel`) always stops the build, with or without an
+  ignore file. `scripts/docker/check-build-context.sh` does the checks.
+
 ## [4.4.0] 2026-12-15
 
 ### Added

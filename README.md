@@ -188,7 +188,8 @@ the output in its summary and gives a warning.
 | `submodules` | no (none) | Passed to `actions/checkout`. |
 | `docker-build` | no (`true`) | Build the Docker image, without pushing it. |
 | `dockerfile` | no (`Dockerfile`) | The Dockerfile, relative to `working-directory`. |
-| `working-directory` | no (`.`) | Directory of the package, relative to the repository root, such as `server`. `swift build`, `swift test` and the Docker build run there: it is the Docker build context, and `.build` is cached from there. |
+| `build-context` | no (`.`) | The Docker build context, relative to `working-directory`, such as `..` for the repository root when the image needs a local package there. Its `.dockerignore`, or a `<Dockerfile>.dockerignore` beside the Dockerfile, applies. It must be the repository root or a directory in it: a context above the root always stops the build. A context that reaches beyond `working-directory` must also have its own ignore file, or the build stops, so that files such as `.envrc`, `.env` and `.git` are not sent to the builder. |
+| `working-directory` | no (`.`) | Directory of the package, relative to the repository root, such as `server`. `swift build`, `swift test` and the Docker build run there, and `.build` is cached from there. Unless `build-context` says otherwise, it is the Docker build context. |
 
 `fly-deploy.yml`:
 
@@ -201,7 +202,9 @@ the output in its summary and gives a warning.
 | `require-sha` | no (`true`) | Wait for the commit in the health check's body, not only a 200. |
 | `health-timeout-seconds` | no (`180`) | How long to wait for the health check. |
 | `config` | no (`fly.toml`) | The Fly configuration file, relative to `working-directory`. |
-| `working-directory` | no (`.`) | Directory of the server, relative to the repository root, such as `server`. `flyctl deploy` runs there, so the `fly.toml` and the Docker build context are there. |
+| `dockerfile` | no (`Dockerfile`) | The Dockerfile, relative to `working-directory`. A `dockerfile` in `fly.toml`'s `[build]` wins over it. |
+| `build-context` | no (`.`) | The Docker build context, relative to `working-directory`, such as `..` for the repository root when the image needs a local package there. The `.dockerignore` at its root applies, unless `fly.toml`'s `[build]` names an `ignorefile`. It must be the repository root or a directory in it: a context above the root always stops the build. A context that reaches beyond `working-directory` must also have its own ignore file, or the build stops, so that files such as `.envrc`, `.env` and `.git` are not sent to the builder. |
+| `working-directory` | no (`.`) | Directory of the server, relative to the repository root, such as `server`. `flyctl deploy` runs there, so the `fly.toml` and the Dockerfile are there, and, unless `build-context` says otherwise, the Docker build context. |
 
 Secret: `FLY_API_TOKEN`, a deploy token for the one app (`fly tokens create
 deploy --app <app>`), passed explicitly. The server's own secrets, such as
