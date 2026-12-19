@@ -40,8 +40,9 @@ edit a caller applies.
   buildx`, or `fly.toml`'s `ignorefile`), or the build stops before it sends
   anything. The whole context goes to the builder, and a `COPY . .` puts it in
   a build stage, so without one, files such as `.envrc`, `.env`, `.git` and
-  `worktrees/` would go too. `scripts/docker/check-build-context.sh` does the
-  check.
+  `worktrees/` would go too. A context above the repository root (`git
+  rev-parse --show-toplevel`) always stops the build, with or without an
+  ignore file. `scripts/docker/check-build-context.sh` does the checks.
 
 ## [4.4.0] 2026-12-15
 
