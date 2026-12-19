@@ -23,6 +23,8 @@ edit a caller applies.
 
 ## [Unreleased]
 
+## [4.5.0] 2026-12-18
+
 ### Added
 
 - **vapor-ci**: a `build-context` input, the Docker build context relative to
